@@ -134,6 +134,27 @@ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> Den
     // Get the remaining variables' names from debuginfo.
     checked_places.record_debuginfo(&body.var_debug_info);
 
+    // With no tracked places, no lint can fire and no capture can be dead. Skip the dataflow
+    // analysis unless `-Zdump-mir-dataflow` is set, since it dumps the analysis results.
+    if !tcx.sess.opts.unstable_opts.dump_mir_dataflow && !checked_places.has_tracked_places() {
+        // `MaybeLivePlaces` is a backward analysis that queries nested bodies as it visits
+        // them, so traverse in the same order to preserve diagnostic order.
+        for (_, bb_data) in traversal::postorder(body) {
+            for statement in bb_data.statements.iter().rev() {
+                if let StatementKind::Assign(assign) = &statement.kind
+                    && let Rvalue::Aggregate(
+                        AggregateKind::Closure(nested, _) | AggregateKind::Coroutine(nested, _),
+                        _,
+                    ) = &assign.1
+                    && let Some(nested) = nested.as_local()
+                {
+                    tcx.ensure_done().check_liveness(nested);
+                }
+            }
+        }
+        return DenseBitSet::new_empty(num_captures);
+    }
+
     let self_assignment = find_self_assignments(&checked_places, body);
 
     let mut live =
@@ -604,6 +625,12 @@ impl<'tcx> PlaceSet<'tcx> {
             }
         }
         None
+    }
+
+    /// Whether [`Self::get`] can match any place. Must be called after [`Self::record_debuginfo`],
+    /// which clears locals that cannot be reported.
+    fn has_tracked_places(&self) -> bool {
+        !self.captures.is_empty() || self.locals.iter().any(Option::is_some)
     }
 
     fn iter(&self) -> impl Iterator<Item = (PlaceIndex, &PlaceRef<'tcx>)> {
