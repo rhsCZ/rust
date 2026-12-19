@@ -75,6 +75,7 @@ where
                 ));
             }
         };
+        let goal = result.goal;
         let normalized = infcx.deeply_resolve_ignoring_regions(infer_term);
         let normalization_was_ambiguous = match result.certainty {
             Certainty::Yes => {
