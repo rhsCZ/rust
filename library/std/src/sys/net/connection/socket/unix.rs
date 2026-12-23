@@ -576,33 +576,33 @@ impl Socket {
         Ok(local_creds_persistent != 0)
     }
 
-    #[cfg(not(any(target_os = "solaris", target_os = "illumos", target_os = "vita")))]
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let mut nonblocking = nonblocking as libc::c_int;
-        cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) }).map(drop)
-    }
-
-    #[cfg(target_os = "vita")]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        let option = nonblocking as libc::c_int;
-        unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
-    }
-
-    #[cfg(any(target_os = "solaris", target_os = "illumos"))]
-    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
-        // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
-        self.0.set_nonblocking(nonblocking)
+        cfg_select! {
+            any(target_os = "solaris", target_os = "illumos") => {
+                // FIONBIO is inadequate for sockets on illumos/Solaris, so use the
+                // fcntl(F_[GS]ETFL)-based method provided by FileDesc instead.
+                self.0.set_nonblocking(nonblocking)
+            }
+            target_os = "vita" => {
+                let option = nonblocking as libc::c_int;
+                unsafe { setsockopt(self, libc::SOL_SOCKET, libc::SO_NONBLOCK, option) }
+            }
+            _ => {
+                // Where possible we prefer a single atomic syscall.
+                let mut nonblocking = nonblocking as libc::c_int;
+                cvt(unsafe { libc::ioctl(self.as_raw_fd(), libc::FIONBIO, &mut nonblocking) })
+                    .map(drop)
+            }
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
     pub fn set_mark(&self, mark: u32) -> io::Result<()> {
-        #[cfg(target_os = "linux")]
-        let option = libc::SO_MARK;
-        #[cfg(target_os = "freebsd")]
-        let option = libc::SO_USER_COOKIE;
-        #[cfg(target_os = "openbsd")]
-        let option = libc::SO_RTABLE;
+        let option = cfg_select! {
+            target_os = "linux" => libc::SO_MARK,
+            target_os = "freebsd" => libc::SO_USER_COOKIE,
+            target_os = "openbsd" => libc::SO_RTABLE,
+        };
         unsafe { setsockopt(self, libc::SOL_SOCKET, option, mark as libc::c_int) }
     }
 
