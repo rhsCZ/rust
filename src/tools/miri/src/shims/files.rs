@@ -107,7 +107,7 @@ impl<T: ?Sized> WeakFileDescriptionRef<T> {
     }
 }
 
-impl<T> VisitProvenance for FileDescriptionRef<T> {
+impl<T: ?Sized> VisitProvenance for FileDescriptionRef<T> {
     fn visit_provenance(&self, _visit: &mut VisitWith<'_>) {
         // All our FileDescription instances do not have any provenance.
     }
@@ -827,7 +827,6 @@ pub fn open_file_or_dir(
     let file = file?;
 
     let file_type = file.metadata().expect("just-opened file/dir should have metadata").file_type();
-    #[cfg(not(bootstrap))]
     assert!(!file_type.is_symlink()); // we either follow symlinks or error, never open them
     if file_type.is_dir() {
         // Convert to dir.
