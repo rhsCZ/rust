@@ -444,6 +444,12 @@ impl ConcatTreesHelper {
     }
 }
 
+impl Extend<TokenTree> for ConcatTreesHelper {
+    fn extend<I: IntoIterator<Item = TokenTree>>(&mut self, iter: I) {
+        self.trees.extend(iter.into_iter().map(tree_to_bridge_tree))
+    }
+}
+
 /// Non-generic helper for implementing `FromIterator<TokenStream>` and
 /// `Extend<TokenStream>` with less monomorphization in calling crates.
 struct ConcatStreamsHelper {
@@ -488,7 +494,7 @@ impl FromIterator<TokenTree> for TokenStream {
     fn from_iter<I: IntoIterator<Item = TokenTree>>(trees: I) -> Self {
         let iter = trees.into_iter();
         let mut builder = ConcatTreesHelper::new(iter.size_hint().0);
-        iter.for_each(|tree| builder.push(tree));
+        builder.extend(iter);
         builder.build()
     }
 }
@@ -510,7 +516,7 @@ impl Extend<TokenTree> for TokenStream {
     fn extend<I: IntoIterator<Item = TokenTree>>(&mut self, trees: I) {
         let iter = trees.into_iter();
         let mut builder = ConcatTreesHelper::new(iter.size_hint().0);
-        iter.for_each(|tree| builder.push(tree));
+        builder.extend(iter);
         builder.append_to(self);
     }
 }
