@@ -620,13 +620,6 @@ impl<'tcx> TypeFoldable<TyCtxt<'tcx>> for Term<'tcx> {
             ty::TermKind::Const(ct) => ct.try_fold_with(folder).map(Into::into),
         }
     }
-
-    fn fold_with<F: TypeFolder<TyCtxt<'tcx>>>(self, folder: &mut F) -> Self {
-        match self.kind() {
-            ty::TermKind::Ty(ty) => ty.fold_with(folder).into(),
-            ty::TermKind::Const(ct) => ct.fold_with(folder).into(),
-        }
-    }
 }
 
 impl<'tcx> TypeVisitable<TyCtxt<'tcx>> for Term<'tcx> {
@@ -1932,6 +1925,13 @@ impl<'tcx> TyCtxt<'tcx> {
             .def_ident_span(def_id)
             .unwrap_or_else(|| bug!("missing ident span for {def_id:?}"));
         Some(Ident::new(def, span))
+    }
+
+    /// Look up a `Span` appropriate for diagnostics to point at when talking about the item behind
+    /// `def_id`.
+    pub fn item_name_span(self, def_id: impl IntoQueryKey<DefId>) -> Span {
+        let def_id = def_id.into_query_key();
+        self.opt_item_ident(def_id).map_or_else(|| self.def_span(def_id), |ident| ident.span)
     }
 
     /// Look up the name and span of a definition.
